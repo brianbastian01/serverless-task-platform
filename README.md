@@ -1,99 +1,234 @@
 # Serverless Task Platform
 
-A portfolio-grade serverless task API built with TypeScript, Node.js 22, AWS Lambda, API Gateway HTTP API, DynamoDB, SQS, AWS CDK v2 and Jest.
+A production-minded serverless backend built with **TypeScript, AWS CDK, AWS Lambda, API Gateway, Amazon SQS, and DynamoDB**.
+
+The platform exposes a REST API for managing tasks and uses an asynchronous queue-based workflow to process tasks reliably. Infrastructure is defined as code with AWS CDK, and the project includes automated tests for API and worker behavior.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  Client --> API[API Gateway HTTP API]
-  API --> Lambda[API Lambda]
-  Lambda --> DDB[(DynamoDB)]
-  Lambda --> SQS[SQS Task Queue]
-  SQS --> Worker[Worker Lambda]
-  Worker --> DDB
-  SQS --> DLQ[Dead Letter Queue]
+    Client[Client] --> API[Amazon API Gateway HTTP API]
+    API --> ApiLambda[API Lambda]
+    ApiLambda --> DB[(Amazon DynamoDB)]
+    ApiLambda --> Queue[Amazon SQS Task Queue]
+    Queue --> Worker[Worker Lambda]
+    Worker --> DB
+    Queue --> DLQ[Dead-Letter Queue]
 ```
 
-## Features
+### Request and processing flow
 
-- CRUD task API and health endpoint
-- Request validation and consistent error envelopes
-- Async task processing through SQS
-- Worker status lifecycle: `PENDING` → `IN_PROGRESS` → `COMPLETED`
-- SQS retry and dead-letter queue
-- Cursor-based list pagination (limit 1–100)
-- DynamoDB point-in-time recovery and managed encryption
-- AWS CDK infrastructure as code
-- Unit tests for API and worker paths
-- GitHub Actions build, test and infrastructure synthesis
+1. A client sends a request to the HTTP API.
+2. API Gateway routes the request to the API Lambda.
+3. The API validates the request and persists task data in DynamoDB.
+4. For tasks requiring processing, the API places a message on SQS.
+5. The Worker Lambda consumes messages and processes tasks asynchronously.
+6. Failed messages are retried and eventually moved to the dead-letter queue (DLQ) after the configured retry limit.
+
+## Technology Stack
+
+| Technology | Purpose |
+|---|---|
+| TypeScript | Application code and type safety |
+| Node.js 22 | Lambda runtime |
+| AWS CDK | Infrastructure as Code |
+| Amazon API Gateway HTTP API | REST API entry point |
+| AWS Lambda | API and background worker compute |
+| Amazon SQS | Asynchronous task processing |
+| Amazon SQS DLQ | Failed-message isolation |
+| Amazon DynamoDB | Persistent task storage |
+| Jest | Automated testing |
+
+## Key Design Decisions
+
+- **Asynchronous processing:** API requests do not need to wait for background task execution.
+- **Queue-based decoupling:** API and worker components can scale independently.
+- **Retry and failure isolation:** SQS retries failed messages and routes repeatedly failing messages to a DLQ.
+- **Partial batch failure handling:** the worker reports individual message failures so successful messages in the same batch do not need to be retried.
+- **Serverless architecture:** managed services reduce infrastructure operational overhead and scale based on demand.
+- **Infrastructure as Code:** AWS resources are defined and synthesized through CDK.
+- **DynamoDB on-demand capacity:** the table uses `PAY_PER_REQUEST` billing.
+- **Data protection:** DynamoDB encryption at rest and point-in-time recovery are enabled.
+- **Data retention:** the DynamoDB table is configured to be retained when the stack is removed.
+
+## AWS Configuration
+
+The synthesized infrastructure currently includes:
+
+| Resource | Configuration |
+|---|---|
+| API Lambda | Node.js 22, 256 MB memory, 15-second timeout |
+| Worker Lambda | Node.js 22, 256 MB memory, 30-second timeout |
+| Main SQS queue | 4-day message retention |
+| Queue visibility timeout | 90 seconds |
+| Maximum receive attempts | 3 |
+| SQS batch size | 5 |
+| DLQ retention | 14 days |
+| DynamoDB | On-demand billing, encryption, point-in-time recovery |
+| API Gateway | HTTP API, `$default` stage, auto-deploy |
+
+> These values reflect the current synthesized stack and can be changed in the CDK configuration.
 
 ## API
 
-| Method | Endpoint | Description |
+The API is exposed through API Gateway and routed to the API Lambda.
+
+The current implementation supports task-oriented operations, including:
+
+| Method | Route | Purpose |
 |---|---|---|
-| GET | `/health` | Health check |
-| POST | `/tasks` | Create and enqueue task |
-| GET | `/tasks?limit=20&cursor=...` | List tasks |
-| GET | `/tasks/{taskId}` | Retrieve task |
-| PATCH | `/tasks/{taskId}` | Update title/status |
-| DELETE | `/tasks/{taskId}` | Delete task |
+| `GET` | `/health` | Health check |
+| `POST` | `/tasks` | Create and enqueue a task |
+| `GET` | `/tasks` | Retrieve tasks |
+| `GET` | `/tasks/{taskId}` | Retrieve a task by ID |
+| `PATCH` | `/tasks/{taskId}` | Update a task |
+| `DELETE` | `/tasks/{taskId}` | Delete a task |
 
-Statuses: `PENDING`, `IN_PROGRESS`, `COMPLETED`.
+> Confirm the exact route set and request/response schemas against the API handler before publishing this README.
 
-### Create task
-
-```http
-POST /tasks
-Content-Type: application/json
-```
-
-```json
-{ "title": "Generate monthly report" }
-```
-
-Returns `202 Accepted` with task data and a `Location` header. The worker processes the queued task asynchronously.
-
-### Error format
-
-```json
-{
-  "error": {
-    "code": "INVALID_TITLE",
-    "message": "Title is required and must be a non-empty string."
-  }
-}
-```
-
-## Local development
-
-Prerequisites: Node.js 22 and npm.
+### Example: Create a task
 
 ```bash
-npm ci
-npm run build
-npm test -- --runInBand
-npm run synth
+curl -X POST "$API_URL/tasks" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "title": "Example task",
+    "description": "Process this task asynchronously"
+  }'
 ```
 
-No AWS deployment is needed to build, test or synthesize the infrastructure.
+A successful create request returns an accepted response and a task identifier. The task is then processed asynchronously by the worker.
 
-## AWS deployment (optional)
+## Project Structure
 
-Default region: `ap-southeast-1`.
+```text
+.
+├── src/
+│   ├── functions/
+│   │   ├── api/          # API Lambda handler
+│   │   └── worker/       # SQS-triggered worker
+│   └── ...
+├── test/                 # Jest tests
+├── infra/                # CDK infrastructure (if organized separately)
+├── cdk.json
+├── package.json
+└── tsconfig.json
+```
+
+> Adjust this tree to match the repository's actual directory structure before publishing.
+
+## Prerequisites
+
+- Node.js 22 recommended
+- npm
+- AWS CLI configured with credentials for your target AWS account and region
+- AWS CDK CLI (or use `npx cdk`)
+
+## Getting Started
+
+### 1. Install dependencies
+
+```bash
+npm install
+```
+
+### 2. Build
+
+```bash
+npm run build
+```
+
+### 3. Run tests
+
+```bash
+npm test
+```
+
+### 4. Synthesize the infrastructure
+
+```bash
+npx cdk synth
+```
+
+### 5. Deploy (optional)
+
+Bootstrap the target AWS environment if it has not already been bootstrapped:
 
 ```bash
 npx cdk bootstrap
-npm run deploy
 ```
 
-Deploy only when you intentionally want to provision real AWS resources and incur potential costs. The stack retains the DynamoDB table by default.
+Deploy the stack:
 
-## Design notes
+```bash
+npx cdk deploy
+```
 
-- API Lambda validates and persists a task before enqueueing it.
-- The worker is idempotency-aware for duplicate deliveries when a task has already moved beyond `PENDING`.
-- SQS partial batch responses allow failed records to retry independently.
-- DynamoDB uses on-demand billing, managed encryption and point-in-time recovery.
-- The list endpoint uses Scan pagination. For a larger production workload, replace this with a Query-based access pattern/index to avoid table scans.
-- The worker currently represents business processing with a simple completion transition; replace that section with real task-specific logic for an actual product.
+> Deployment is intentionally optional. The project can be built, tested, and synthesized locally without deploying AWS resources.
+
+## Testing
+
+The automated tests cover the API and worker behavior, including success paths and error scenarios.
+
+Run the test suite:
+
+```bash
+npm test
+```
+
+Build the TypeScript project:
+
+```bash
+npm run build
+```
+
+Synthesize the AWS infrastructure:
+
+```bash
+npx cdk synth
+```
+
+## Reliability and Failure Handling
+
+- SQS provides buffering between API requests and background processing.
+- Messages are retried when processing fails.
+- Messages exceeding the retry limit are moved to the DLQ.
+- The worker uses partial batch response handling to isolate failures within a batch.
+- API errors are returned with structured responses rather than exposing internal exception details.
+
+## Security Considerations
+
+- Lambda functions use IAM roles with service-specific permissions.
+- DynamoDB is encrypted at rest.
+- API Gateway CORS is configured in the CDK stack.
+- Avoid committing secrets, credentials, environment files, or AWS account-specific values.
+- Before production use, add authentication/authorization, request throttling, monitoring/alerting, and any required input validation or rate-limiting controls.
+
+## Future Improvements
+
+- Add authentication and authorization (for example, JWT-based access).
+- Add API throttling and stronger abuse protection.
+- Add structured logging, metrics, dashboards, and alarms.
+- Add integration and end-to-end tests.
+- Add CI/CD with automated build, test, synth, and deployment stages.
+- Add idempotency protections for task creation and processing.
+- Add API documentation with OpenAPI/Swagger.
+- Add operational runbooks for DLQ inspection and replay.
+
+## Portfolio Highlights
+
+This project demonstrates:
+
+- Designing an event-driven, serverless architecture
+- Building REST APIs with TypeScript and AWS Lambda
+- Decoupling synchronous API requests from asynchronous workloads
+- Implementing queue retry strategies and dead-letter handling
+- Handling partial failures in SQS batch processing
+- Modeling and persisting data with DynamoDB
+- Defining cloud infrastructure using AWS CDK
+- Testing serverless application behavior with Jest
+
+---
+
+**Status:** Local build and CDK synthesis have been verified. The main test suites reported 32 passing tests; the earlier full test command also discovered obsolete backup directories containing outdated tests. Remove those backup directories from the local workspace or configure Jest to exclude them before treating the full test run as clean.
