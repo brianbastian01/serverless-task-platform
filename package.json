@@ -10,16 +10,18 @@
     "deploy": "cdk deploy"
   },
   "dependencies": {
-    "aws-cdk-lib": "^2.220.0",
-    "constructs": "^10.4.2",
     "@aws-sdk/client-dynamodb": "^3.800.0",
-    "@aws-sdk/lib-dynamodb": "^3.800.0"
+    "@aws-sdk/client-sqs": "^3.1179.0",
+    "@aws-sdk/lib-dynamodb": "^3.800.0",
+    "aws-cdk-lib": "^2.220.0",
+    "constructs": "^10.4.2"
   },
   "devDependencies": {
     "@types/aws-lambda": "^8.10.150",
     "@types/jest": "^30.0.0",
     "@types/node": "^22.15.30",
     "aws-cdk": "^2.220.0",
+    "esbuild": "^0.28.2",
     "jest": "^30.0.0",
     "ts-jest": "^29.4.0",
     "typescript": "^5.8.3"

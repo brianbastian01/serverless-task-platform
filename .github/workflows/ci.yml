@@ -13,6 +13,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm install
+      - run: npm ci
       - run: npm run build
       - run: npm test -- --runInBand
+      - run: npm run synth
