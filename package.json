@@ -1,0 +1,25 @@
+{
+  "name": "serverless-task-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cloud-native serverless task platform using TypeScript and AWS CDK",
+  "scripts": {
+    "build": "tsc",
+    "test": "jest",
+    "synth": "cdk synth",
+    "deploy": "cdk deploy"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "^2.220.0",
+    "constructs": "^10.4.2"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.150",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^22.15.30",
+    "aws-cdk": "^2.220.0",
+    "jest": "^30.0.0",
+    "ts-jest": "^29.4.0",
+    "typescript": "^5.8.3"
+  }
+}
